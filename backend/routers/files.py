@@ -1,0 +1,75 @@
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from sqlalchemy.orm import Session
+from database import get_db
+import models, schemas, security
+import os
+import shutil
+
+router = APIRouter()
+
+UPLOAD_DIR = "uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+@router.post("/{task_id}")
+def upload_file(task_id: str, file: UploadFile = File(...), is_internal: bool = False, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    # Check if they can access this task
+    from routers.tasks import get_task
+    task = get_task(task_id, db, context)
+    
+    # Client users cannot upload internal files
+    if context["role"] == models.RoleEnum.client_user and is_internal:
+        raise HTTPException(status_code=403, detail="Clients cannot create internal files")
+    
+    file_location = f"{UPLOAD_DIR}/{context['agency_id']}_{task_id}_{file.filename}"
+    with open(file_location, "wb+") as file_object:
+        shutil.copyfileobj(file.file, file_object)
+        
+    new_file = models.FileAttachment(
+        agency_id=context["agency_id"],
+        task_id=task_id,
+        uploaded_by_id=context["user"].id,
+        filename=file.filename,
+        file_path=file_location,
+        is_internal=is_internal
+    )
+    db.add(new_file)
+    db.commit()
+    db.refresh(new_file)
+    return new_file
+
+@router.get("/{task_id}")
+def get_files(task_id: str, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    from routers.tasks import get_task
+    task = get_task(task_id, db, context)
+    
+    query = db.query(models.FileAttachment).filter(
+        models.FileAttachment.task_id == task_id,
+        models.FileAttachment.agency_id == context["agency_id"]
+    )
+    
+    if context["role"] == models.RoleEnum.client_user:
+        query = query.filter(models.FileAttachment.is_internal == False)
+        
+    return query.all()
+
+class FileStatusUpdate(schemas.BaseModel):
+    status: models.FileStatusEnum
+
+@router.put("/{file_id}/status")
+def update_file_status(file_id: str, status_update: FileStatusUpdate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    file = db.query(models.FileAttachment).filter(
+        models.FileAttachment.id == file_id,
+        models.FileAttachment.agency_id == context["agency_id"]
+    ).first()
+    
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found")
+        
+    # Check if client can access it
+    if context["role"] == models.RoleEnum.client_user and file.is_internal:
+        raise HTTPException(status_code=404, detail="File not found")
+        
+    file.status = status_update.status
+    db.commit()
+    db.refresh(file)
+    return file

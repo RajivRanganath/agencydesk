@@ -1,0 +1,84 @@
+from pydantic import BaseModel, EmailStr
+from typing import Optional, List
+from datetime import date, datetime
+from models import RoleEnum, TaskStatusEnum, FileStatusEnum
+
+class UserCreate(BaseModel):
+    email: EmailStr
+    password: str
+    full_name: str
+
+class UserOut(BaseModel):
+    id: str
+    email: EmailStr
+    full_name: str
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str
+
+class TokenData(BaseModel):
+    user_id: Optional[str] = None
+    agency_id: Optional[str] = None
+    role: Optional[str] = None
+    client_id: Optional[str] = None
+
+class AgencyMembershipOut(BaseModel):
+    id: str
+    agency_id: str
+    role: RoleEnum
+    client_id: Optional[str]
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str
+    user: UserOut
+    memberships: List[AgencyMembershipOut]
+
+class TaskCreate(BaseModel):
+    project_id: str
+    title: str
+    status: Optional[TaskStatusEnum] = TaskStatusEnum.todo
+    priority: Optional[str] = "medium"
+    assignee_id: Optional[str] = None
+    due_date: Optional[date] = None
+    is_internal: Optional[bool] = False
+
+class TaskOut(BaseModel):
+    id: str
+    project_id: str
+    title: str
+    status: TaskStatusEnum
+    priority: str
+    assignee_id: Optional[str]
+    due_date: Optional[date]
+    is_internal: bool
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+class ProjectOut(BaseModel):
+    id: str
+    name: str
+    client_id: str
+    class Config:
+        orm_mode = True
+        from_attributes = True
+
+class DashboardStats(BaseModel):
+    total_tasks: int
+    todo_tasks: int
+    in_progress_tasks: int
+    done_tasks: int
+    total_hours_logged: float
+
+class InviteCreate(BaseModel):
+    email: EmailStr
+    role: RoleEnum
+    client_id: Optional[str] = None
