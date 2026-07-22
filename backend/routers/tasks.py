@@ -104,6 +104,15 @@ def update_task(task_id: str, task_update: schemas.TaskCreate, db: Session = Dep
         
     check_project_access(db, task.project_id, context)
     
+    # BONUS: Automations & Notifications
+    if task.status != task_update.status and task.assignee_id:
+        notif = models.Notification(
+            agency_id=context["agency_id"],
+            user_id=task.assignee_id,
+            message=f"Task '{task.title}' status changed to {task_update.status}"
+        )
+        db.add(notif)
+    
     task.title = task_update.title
     task.status = task_update.status
     task.priority = task_update.priority

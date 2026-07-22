@@ -69,6 +69,15 @@ def update_file_status(file_id: str, status_update: FileStatusUpdate, db: Sessio
     if context["role"] == models.RoleEnum.client_user and file.is_internal:
         raise HTTPException(status_code=404, detail="File not found")
         
+    # BONUS: Automations & Notifications
+    if file.status != status_update.status:
+        notif = models.Notification(
+            agency_id=context["agency_id"],
+            user_id=file.uploaded_by_id,
+            message=f"File '{file.filename}' status updated to {status_update.status.value}"
+        )
+        db.add(notif)
+        
     file.status = status_update.status
     db.commit()
     db.refresh(file)

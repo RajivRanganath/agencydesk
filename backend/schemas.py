@@ -68,7 +68,23 @@ class ProjectOut(BaseModel):
     name: str
     client_id: str
     class Config:
-        orm_mode = True
+        from_attributes = True
+
+class IntakeFormCreate(BaseModel):
+    title: str
+    description: Optional[str] = None
+    
+class IntakeSubmissionCreate(BaseModel):
+    client_email: EmailStr
+    client_name: str
+    data_json: str
+
+class NotificationOut(BaseModel):
+    id: str
+    message: str
+    is_read: bool
+    created_at: datetime
+    class Config:
         from_attributes = True
 
 class DashboardStats(BaseModel):

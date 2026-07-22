@@ -154,3 +154,30 @@ class Invitation(Base):
 
     agency = relationship("Agency")
     client = relationship("Client")
+
+class IntakeForm(Base):
+    __tablename__ = "intake_forms"
+    id = Column(String, primary_key=True, default=generate_uuid)
+    agency_id = Column(String, ForeignKey("agencies.id"), nullable=False, index=True)
+    title = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+    is_active = Column(Boolean, default=True)
+
+class IntakeSubmission(Base):
+    __tablename__ = "intake_submissions"
+    id = Column(String, primary_key=True, default=generate_uuid)
+    agency_id = Column(String, ForeignKey("agencies.id"), nullable=False, index=True)
+    form_id = Column(String, ForeignKey("intake_forms.id"), nullable=False)
+    client_email = Column(String, nullable=False)
+    client_name = Column(String, nullable=False)
+    data_json = Column(String, nullable=False) # JSON payload
+    status = Column(String, default="new") # new, reviewed, rejected
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id = Column(String, primary_key=True, default=generate_uuid)
+    agency_id = Column(String, ForeignKey("agencies.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False)
+    message = Column(String, nullable=False)
+    is_read = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
