@@ -1,6 +1,5 @@
 # AgencyDesk
 
-**🎥 [Watch the Video Walkthrough](https://www.loom.com/share/a4865e5240594aff80f079e028c8f79a)**
 
 A multi-tenant client and project management platform built for agency-client work.
 
