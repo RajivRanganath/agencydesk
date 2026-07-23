@@ -38,7 +38,8 @@ body {
 /* Layout */
 .app-container {
   display: flex;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
 }
 
 .sidebar {
@@ -49,6 +50,10 @@ body {
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  height: 100vh;
+  overflow-y: auto;
+  position: sticky;
+  top: 0;
 }
 
 .main-content {
