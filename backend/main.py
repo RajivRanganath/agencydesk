@@ -14,7 +14,7 @@ from body_limit import BodyLimitMiddleware
 from database import DATABASE_URL, engine, Base, get_db
 from demo import DEMO_ACCOUNTS, DEMO_PASSWORD
 from seed import seed_data
-from routers import auth, projects, tasks, time_tracking, files, dashboard, comments, invitations, intake, notifications
+from routers import auth, projects, tasks, time_tracking, files, dashboard, comments, invitations, intake, notifications, team
 
 # SQLite is only for quick local runs, so its tables are made here. PostgreSQL uses Alembic.
 if DATABASE_URL.startswith("sqlite"):
@@ -59,6 +59,7 @@ app.include_router(comments.router, prefix="/api/comments", tags=["comments"])
 app.include_router(invitations.router, prefix="/api/invitations", tags=["invitations"])
 app.include_router(intake.router, prefix="/api/intake", tags=["intake"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
+app.include_router(team.router, prefix="/api/team", tags=["team"])
 
 @app.get("/api/health")
 def health_check(db: Session = Depends(get_db)):

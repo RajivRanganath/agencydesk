@@ -99,6 +99,7 @@ class Task(Base):
     agency_id = Column(String, ForeignKey("agencies.id"), nullable=False, index=True)
     project_id = Column(String, ForeignKey("projects.id"), nullable=False)
     title = Column(String, nullable=False)
+    description = Column(String, nullable=True)
     status = Column(SQLEnum(TaskStatusEnum), default=TaskStatusEnum.todo)
     priority = Column(String, default="medium")
     assignee_id = Column(String, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
@@ -110,6 +111,14 @@ class Task(Base):
     time_entries = relationship("TimeEntry", back_populates="task")
     files = relationship("FileAttachment", back_populates="task")
     comments = relationship("Comment", back_populates="task")
+
+    @property
+    def project_name(self):
+        return self.project.name
+
+    @property
+    def assignee_name(self):
+        return self.assignee.full_name if self.assignee else None
 
 class TimeEntry(Base):
     __tablename__ = "time_entries"
@@ -123,6 +132,10 @@ class TimeEntry(Base):
 
     task = relationship("Task", back_populates="time_entries")
     user = relationship("User")
+
+    @property
+    def user_name(self):
+        return self.user.full_name
 
 class FileAttachment(Base):
     __tablename__ = "files"
@@ -138,6 +151,18 @@ class FileAttachment(Base):
     task = relationship("Task", back_populates="files")
     uploaded_by = relationship("User")
 
+    @property
+    def uploaded_by_name(self):
+        return self.uploaded_by.full_name
+
+    @property
+    def task_title(self):
+        return self.task.title
+
+    @property
+    def project_name(self):
+        return self.task.project.name
+
 class Comment(Base):
     __tablename__ = "comments"
     id = Column(String, primary_key=True, default=generate_uuid)
@@ -150,6 +175,10 @@ class Comment(Base):
 
     task = relationship("Task", back_populates="comments")
     user = relationship("User")
+
+    @property
+    def user_name(self):
+        return self.user.full_name
 
 class Invitation(Base):
     __tablename__ = "invitations"

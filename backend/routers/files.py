@@ -5,13 +5,14 @@ import models, schemas, security, settings
 import os
 import shutil
 import uuid
+from typing import List
 
 router = APIRouter()
 
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-@router.post("/{task_id}")
+@router.post("/{task_id}", response_model=schemas.FileOut)
 def upload_file(task_id: str, file: UploadFile = File(...), is_internal: bool = False, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
     if settings.DEMO_MODE:
         raise HTTPException(status_code=403, detail="File uploads are turned off in the live demo")
@@ -42,7 +43,22 @@ def upload_file(task_id: str, file: UploadFile = File(...), is_internal: bool = 
     db.refresh(new_file)
     return new_file
 
-@router.get("/{task_id}")
+@router.get("/", response_model=List[schemas.FileOut])
+def list_files(status: models.FileStatusEnum = None, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    """Files on every task this person can see, for example ?status=pending."""
+    from routers.tasks import visible_tasks
+    task_ids = visible_tasks(db, context).with_entities(models.Task.id)
+    query = db.query(models.FileAttachment).filter(
+        models.FileAttachment.agency_id == context["agency_id"],
+        models.FileAttachment.task_id.in_(task_ids)
+    )
+    if context["role"] == models.RoleEnum.client_user:
+        query = query.filter(models.FileAttachment.is_internal == False)
+    if status:
+        query = query.filter(models.FileAttachment.status == status)
+    return query.order_by(models.FileAttachment.filename).all()
+
+@router.get("/{task_id}", response_model=List[schemas.FileOut])
 def get_files(task_id: str, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
     from routers.tasks import get_task
     task = get_task(task_id, db, context)
@@ -60,7 +76,7 @@ def get_files(task_id: str, db: Session = Depends(get_db), context: dict = Depen
 class FileStatusUpdate(schemas.BaseModel):
     status: models.FileStatusEnum
 
-@router.put("/{file_id}/status")
+@router.put("/{file_id}/status", response_model=schemas.FileOut)
 def update_file_status(file_id: str, status_update: FileStatusUpdate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
     file = db.query(models.FileAttachment).filter(
         models.FileAttachment.id == file_id,

@@ -45,19 +45,26 @@ class LoginResponse(BaseModel):
 class TaskCreate(BaseModel):
     project_id: str
     title: str
+    description: Optional[str] = None
     status: TaskStatusEnum = TaskStatusEnum.todo
     priority: str = "medium"
     assignee_id: Optional[str] = None
     due_date: Optional[date] = None
     is_internal: bool = False
 
+class TaskStatusUpdate(BaseModel):
+    status: TaskStatusEnum
+
 class TaskOut(BaseModel):
     id: str
     project_id: str
+    project_name: str
     title: str
+    description: Optional[str]
     status: TaskStatusEnum
     priority: str
     assignee_id: Optional[str]
+    assignee_name: Optional[str]
     due_date: Optional[date]
     is_internal: bool
     class Config:
@@ -100,3 +107,32 @@ class InviteCreate(BaseModel):
     email: EmailStr
     role: RoleEnum
     client_id: Optional[str] = None
+
+class TimeEntryOut(BaseModel):
+    id: str
+    user_name: str
+    duration_minutes: int
+    note: Optional[str]
+    date: date
+    class Config:
+        from_attributes = True
+
+class FileOut(BaseModel):
+    id: str
+    task_id: str
+    task_title: str
+    project_name: str
+    filename: str
+    uploaded_by_name: str
+    is_internal: bool
+    status: FileStatusEnum
+    class Config:
+        from_attributes = True
+
+class TeamMemberOut(BaseModel):
+    user_id: str
+    full_name: str
+    email: str
+    role: RoleEnum
+    client_name: Optional[str]
+    projects: List[str]

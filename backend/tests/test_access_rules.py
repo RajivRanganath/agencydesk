@@ -113,6 +113,8 @@ def requests_against(target):
         "read task": ("GET", f"/api/tasks/{target.visible_task}", {}),
         "create task": ("POST", "/api/tasks/", {"json": task_body(target.project)}),
         "update task": ("PUT", f"/api/tasks/{target.visible_task}", {"json": task_body(target.project)}),
+        "change task status": ("PATCH", f"/api/tasks/{target.visible_task}", {"json": {"status": "done"}}),
+        "read time entries": ("GET", f"/api/time/{target.visible_task}", {}),
         "read dashboard": ("GET", f"/api/dashboard/{target.project}", {}),
         "read comments": ("GET", f"/api/comments/{target.visible_task}", {}),
         "create comment": ("POST", "/api/comments/", {"json": {"task_id": target.visible_task, "content": "x"}}),
@@ -162,6 +164,9 @@ def test_lists_only_contain_own_agency(world):
     assert {p["name"] for p in send("GET", "/api/projects/").json()} == {"Project a", "Other project"}
     assert {t["title"] for t in send("GET", "/api/tasks/").json()} == {"visible task a", "internal task a", "other task"}
     assert [n["message"] for n in send("GET", "/api/notifications/").json()] == ["note a"]
+    assert {f["filename"] for f in send("GET", "/api/files/").json()} == {
+        "visible_a.pdf", "internal_a.pdf", "hidden_a.pdf", "other.pdf"}
+    assert {p["full_name"] for p in send("GET", "/api/team/").json()} == {"admin a", "member a", "user a"}
 
 
 def test_every_route_checks_login_and_membership(world):
@@ -180,7 +185,7 @@ def test_every_route_checks_login_and_membership(world):
             if path not in no_agency_needed:
                 assert no_agency(method, path).status_code == 400, (method, path)
             checked += 1
-    assert checked >= 17
+    assert checked >= 21
 
 
 def test_cannot_mark_someone_elses_notification_read(world):
@@ -272,7 +277,54 @@ def test_removing_a_member_ends_access_and_unassigns_open_tasks(world):
         assert db.get(models.Task, world.a.visible_task).assignee_id is None
 
 
+def test_file_list_follows_project_access_and_status(world):
+    send = as_user("member_a", world.a.agency)
+    names = {f["filename"] for f in send("GET", "/api/files/?status=pending").json()}
+    assert names == {"visible_a.pdf", "internal_a.pdf", "hidden_a.pdf"}  # not other.pdf
+    send("PUT", f"/api/files/{world.a.visible_file}/status", json={"status": "approved"})
+    assert "visible_a.pdf" not in [f["filename"] for f in send("GET", "/api/files/?status=pending").json()]
+
+
+def test_member_team_list_hides_projects_and_clients_they_cannot_see(world):
+    with TestingSessionLocal() as db:
+        # member_b joins agency A on the other project, and the other client gets a contact
+        db.add(models.AgencyMembership(user_id=world.b.member, agency_id=world.a.agency, role=Role.agency_member))
+        db.add(models.ProjectMember(project_id=world.other.project, user_id=world.b.member, agency_id=world.a.agency))
+        db.add(models.AgencyMembership(user_id=world.b.user, agency_id=world.a.agency, role=Role.client_user,
+                                       client_id=world.other.client))
+        db.commit()
+
+    def team(name):
+        return {p["full_name"]: p["projects"] for p in as_user(name, world.a.agency)("GET", "/api/team/").json()}
+
+    own = {"admin a": [], "member a": ["Project a"], "user a": ["Project a"]}
+    assert team("admin_a") == {**own, "member b": ["Other project"], "user b": ["Other project"]}
+    assert team("member_a") == {**own, "member b": []}
+
+
+def test_status_change_touches_nothing_else(world):
+    send = as_user("member_a", world.a.agency)
+    path = f"/api/tasks/{world.a.visible_task}"
+    before = send("GET", path).json()
+    assert send("PATCH", path, json={"status": "in_progress"}).json() == {**before, "status": "in_progress"}
+    assert send("PATCH", path, json={"status": "nonsense"}).status_code == 422
+    assert send("GET", path).json()["status"] == "in_progress"
+
+
+def test_update_without_a_description_keeps_the_old_one(world):
+    send = as_user("admin_a", world.a.agency)
+    path = f"/api/tasks/{world.a.visible_task}"
+    send("PUT", path, json=task_body(world.a.project, description="Details"))
+    assert send("PUT", path, json=task_body(world.a.project)).json()["description"] == "Details"
+
+
 # ---------- What a client can see and do ----------
+
+def test_client_cannot_see_time_entries_or_the_team(world):
+    send = as_user("user_a", world.a.agency)
+    assert send("GET", f"/api/time/{world.a.visible_task}").status_code == 403
+    assert send("GET", "/api/team/").status_code == 403
+
 
 def test_client_never_sees_internal_items(world):
     send = as_user("user_a", world.a.agency)
@@ -281,6 +333,8 @@ def test_client_never_sees_internal_items(world):
     assert [t["title"] for t in send("GET", f"/api/tasks/?project_id={world.a.project}").json()] == ["visible task a"]
     assert [c["content"] for c in send("GET", f"/api/comments/{task}").json()] == ["visible comment a"]
     assert [f["filename"] for f in send("GET", f"/api/files/{task}").json()] == ["visible_a.pdf"]
+    # Not the internal file, and not the ordinary file on the internal task
+    assert [f["filename"] for f in send("GET", "/api/files/").json()] == ["visible_a.pdf"]
     stats = send("GET", f"/api/dashboard/{world.a.project}").json()
     assert (stats["total_tasks"], stats["total_hours_logged"]) == (1, 1.0)
 
@@ -316,6 +370,11 @@ def test_client_can_comment_and_approve_but_not_manage(world):
 
 
 # ---------- Bad input ----------
+
+def test_empty_comment_is_rejected(world):
+    body = {"task_id": world.a.visible_task, "content": ""}
+    assert as_user("admin_a", world.a.agency)("POST", "/api/comments/", json=body).status_code == 422
+
 
 @pytest.mark.parametrize("changes", [{"status": None}, {"priority": None}, {"is_internal": None}])
 def test_null_task_fields_are_rejected(world, changes):

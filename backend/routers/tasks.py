@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from typing import List
 from database import get_db
 import models, schemas, security
@@ -43,8 +43,8 @@ def check_assignee(db: Session, assignee_id: str, context: dict):
     if not is_staff:
         raise HTTPException(status_code=400, detail="Assignee is not a team member of this agency")
 
-@router.get("/", response_model=List[schemas.TaskOut])
-def get_tasks(project_id: str = None, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+def visible_tasks(db: Session, context: dict, project_id: str = None):
+    """Query for every task this person may see in the current agency."""
     agency_id = context["agency_id"]
     role = context["role"]
     user_id = context["user"].id
@@ -66,7 +66,23 @@ def get_tasks(project_id: str = None, db: Session = Depends(get_db), context: di
     if role == models.RoleEnum.client_user:
         query = query.filter(models.Task.is_internal == False)
 
-    return query.order_by(models.Task.due_date, models.Task.title).all()
+    return query
+
+def change_status(db: Session, task: models.Task, new_status: models.TaskStatusEnum, context: dict):
+    """Set the status and tell the assignee when it changed."""
+    if task.status != new_status and task.assignee_id:
+        db.add(models.Notification(
+            agency_id=context["agency_id"],
+            user_id=task.assignee_id,
+            message=f"Task '{task.title}' status changed to {new_status.value}"
+        ))
+    task.status = new_status
+
+@router.get("/", response_model=List[schemas.TaskOut])
+def get_tasks(project_id: str = None, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    return visible_tasks(db, context, project_id)\
+        .options(joinedload(models.Task.project), joinedload(models.Task.assignee))\
+        .order_by(models.Task.due_date, models.Task.title).all()
 
 @router.post("/", response_model=schemas.TaskOut)
 def create_task(task: schemas.TaskCreate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
@@ -119,21 +135,27 @@ def update_task(task_id: str, task_update: schemas.TaskCreate, db: Session = Dep
     check_assignee(db, task_update.assignee_id, context)
     
     # BONUS: Automations & Notifications
-    if task.status != task_update.status and task.assignee_id:
-        notif = models.Notification(
-            agency_id=context["agency_id"],
-            user_id=task.assignee_id,
-            message=f"Task '{task.title}' status changed to {task_update.status.value}"
-        )
-        db.add(notif)
+    change_status(db, task, task_update.status, context)
     
     task.title = task_update.title
-    task.status = task_update.status
+    if "description" in task_update.model_fields_set:
+        task.description = task_update.description
     task.priority = task_update.priority
     task.assignee_id = task_update.assignee_id
     task.due_date = task_update.due_date
     task.is_internal = task_update.is_internal
     
+    db.commit()
+    db.refresh(task)
+    return task
+
+@router.patch("/{task_id}", response_model=schemas.TaskOut)
+def update_task_status(task_id: str, update: schemas.TaskStatusUpdate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    if context["role"] == models.RoleEnum.client_user:
+        raise HTTPException(status_code=403, detail="Clients cannot update tasks or change status")
+
+    task = get_task(task_id, db, context)
+    change_status(db, task, update.status, context)
     db.commit()
     db.refresh(task)
     return task

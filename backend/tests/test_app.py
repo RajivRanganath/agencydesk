@@ -28,10 +28,11 @@ def seeded():
 
 def test_demo_accounts_see_only_their_own_projects(seeded):
     expected = {
-        "admin@agencyone.com": [{"Fernhill website redesign", "Fernhill loyalty app", "Oakline booking portal"}],
+        "admin@agencyone.com": [{"Fernhill website redesign", "Fernhill loyalty app", "Oakline booking portal",
+                                  "Kestrel spring catalogue"}],
         "member@agencyone.com": [{"Fernhill website redesign", "Oakline booking portal"}],
-        "contact@sharedclient.com": [{"Fernhill website redesign", "Fernhill loyalty app"}, {"Fernhill autumn campaign"}],
-        "admin@agencytwo.com": [{"Fernhill autumn campaign", "Peak Cycles product launch"}],
+        "contact@sharedclient.com": [{"Fernhill website redesign", "Fernhill loyalty app"}, {"Fernhill seasonal campaign"}],
+        "admin@agencytwo.com": [{"Fernhill seasonal campaign", "Peak Cycles product launch"}],
     }
     assert {a["email"] for a in DEMO_ACCOUNTS} == set(expected)
     for email, projects in expected.items():

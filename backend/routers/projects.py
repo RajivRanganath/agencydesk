@@ -6,8 +6,8 @@ import models, schemas, security
 
 router = APIRouter()
 
-@router.get("/", response_model=List[schemas.ProjectOut])
-def get_projects(db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+def visible_projects(db: Session, context: dict):
+    """Query for every project this person may see in the current agency."""
     agency_id = context["agency_id"]
     role = context["role"]
     client_id = context["client_id"]
@@ -25,7 +25,11 @@ def get_projects(db: Session = Depends(get_db), context: dict = Depends(security
         query = query.join(models.ProjectMember).filter(models.ProjectMember.user_id == user_id)
     # agency_admin sees all projects in the agency
     
-    return query.order_by(models.Project.name).all()
+    return query
+
+@router.get("/", response_model=List[schemas.ProjectOut])
+def get_projects(db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    return visible_projects(db, context).order_by(models.Project.name).all()
 
 @router.delete("/{project_id}/members/{user_id}")
 def remove_project_member(project_id: str, user_id: str, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):

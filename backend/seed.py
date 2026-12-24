@@ -4,7 +4,7 @@ python seed.py              drop and recreate the tables, then seed (local devel
 python seed.py --data-only  keep the tables made by Alembic and only replace the rows
 """
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -42,9 +42,10 @@ def seed(db: Session):
             add(ProjectMember(project_id=p.id, user_id=m.id, agency_id=agency.id))
         return p
 
-    def task(p, title, status, priority, due, assignee, internal=False, hours=(), comments=(), files=()):
-        """hours: (who, days ago, minutes, note). comments: (who, text, internal). files: (who, name, status, internal)."""
-        t = add(Task(agency_id=p.agency_id, project_id=p.id, title=title, status=status, priority=priority,
+    def task(p, title, status, priority, due, assignee, about=None, internal=False, hours=(), comments=(), files=()):
+        """due: days from today, below zero is in the past.
+        hours: (who, days ago, minutes, note). comments: (who, text, internal). files: (who, name, status, internal)."""
+        t = add(Task(agency_id=p.agency_id, project_id=p.id, title=title, description=about, status=status, priority=priority,
                      due_date=today + timedelta(days=due), assignee_id=assignee.id if assignee else None,
                      is_internal=internal))
         for who, days_ago, minutes, note in hours:
@@ -52,7 +53,8 @@ def seed(db: Session):
                           date=today - timedelta(days=days_ago)))
         for n, (who, text, is_internal) in enumerate(comments):
             add(Comment(agency_id=p.agency_id, task_id=t.id, user_id=who.id, content=text, is_internal=is_internal,
-                        created_at=datetime.utcnow() - timedelta(hours=30 - n)))
+                        # One comment a day up to yesterday, during working hours
+                        created_at=datetime.combine(today - timedelta(days=len(comments) - n), time(8 + n, 10 + 13 * n))))
         for who, name, file_status, is_internal in files:
             # Sample records only: there is no stored file behind them
             add(FileAttachment(agency_id=p.agency_id, task_id=t.id, uploaded_by_id=who.id, filename=name,
@@ -62,51 +64,98 @@ def seed(db: Session):
     # People
     maya = user("admin@agencyone.com", "Maya Fernandes")
     arjun = user("member@agencyone.com", "Arjun Mehta")
+    leah = user("leah@agencyone.com", "Leah Osei")
     tomas = user("admin@agencytwo.com", "Tomas Lindqvist")
     nadia = user("member@agencytwo.com", "Nadia Rahman")
+    colin = user("colin@oaklinedental.example", "Colin Marsh")
     elena = user("contact@sharedclient.com", "Elena Rossi")  # a client of both agencies
 
     # Agency one
     north = add(Agency(name="Northlight Studio"))
     fernhill_n = add(Client(agency_id=north.id, name="Fernhill Coffee"))
     oakline = add(Client(agency_id=north.id, name="Oakline Dental"))
+    kestrel = add(Client(agency_id=north.id, name="Kestrel Outdoor"))
     add(AgencyMembership(user_id=maya.id, agency_id=north.id, role=RoleEnum.agency_admin))
     add(AgencyMembership(user_id=arjun.id, agency_id=north.id, role=RoleEnum.agency_member))
+    add(AgencyMembership(user_id=leah.id, agency_id=north.id, role=RoleEnum.agency_member))
     add(AgencyMembership(user_id=elena.id, agency_id=north.id, role=RoleEnum.client_user, client_id=fernhill_n.id))
+    add(AgencyMembership(user_id=colin.id, agency_id=north.id, role=RoleEnum.client_user, client_id=oakline.id))
 
-    website = project(north, fernhill_n, "Fernhill website redesign", [arjun])
+    website = project(north, fernhill_n, "Fernhill website redesign", [arjun, leah])
     task(website, "Homepage wireframes", DONE, "high", -12, arjun,
+         "Desktop and mobile wireframes for the homepage. The store finder has to be reachable without scrolling.",
          hours=[(arjun, 16, 240, "First draft"), (arjun, 14, 150, "Changes after review")],
          comments=[(arjun, "Wireframes for desktop and mobile are ready for review.", False),
-                   (elena, "Looks good. Please make the store finder easier to spot.", False)],
+                   (elena, "Looks good. Please make the store finder easier to spot.", False),
+                   (arjun, "Moved it into the header on both sizes.", False)],
          files=[(arjun, "homepage-wireframes.pdf", FileStatusEnum.approved, False)])
-    task(website, "Menu page design", DOING, "high", 3, arjun,
-         hours=[(arjun, 3, 180, "Layout"), (arjun, 1, 120, "Seasonal menu section")],
-         comments=[(elena, "The autumn menu changes next week, I will send the new list.", False),
-                   (maya, "Keep the section flexible, they change this often.", True)],
+    task(website, "Menu page design", DOING, "high", -2, arjun,
+         "One page for drinks and food, with a seasonal section at the top that Fernhill can edit themselves.\n\n"
+         "Prices come from their till export, so leave room for three sizes per drink.",
+         hours=[(arjun, 4, 180, "Layout"), (arjun, 2, 120, "Seasonal section"), (leah, 1, 45, "Checked prices on mobile")],
+         comments=[(elena, "The seasonal menu changes next week. I will send the new list on Monday.", False),
+                   (maya, "They change this often. Build the section so they can reorder it without us.", True),
+                   (arjun, "Version 2 is attached. The seasonal items now sit above the regular drinks.", False)],
          files=[(arjun, "menu-page-v2.png", FileStatusEnum.pending, False),
                 (arjun, "menu-page-cost-notes.xlsx", FileStatusEnum.pending, True)])
-    task(website, "Move blog posts to the new site", TODO, "medium", 9, arjun)
-    task(website, "Accessibility check", TODO, "medium", 14, None)
-    task(website, "Review budget before phase two", DOING, "high", 5, maya, internal=True,
+    task(website, "Product photos for the shop page", DOING, "medium", -4, leah,
+         "Twelve bags and four brewing kits, white background, same angle for all.",
+         hours=[(leah, 5, 210, "Shoot at the roastery")],
+         comments=[(leah, "Two of the bags have the old label. Can you send new ones?", False),
+                   (elena, "They are in the post, you should have them in a day or two.", False)],
+         files=[(leah, "shop-photos-first-set.zip", FileStatusEnum.needs_changes, False)])
+    task(website, "Store finder with opening hours", DOING, "high", 1, arjun,
+         "Map plus a plain list. Holiday hours override the normal ones.",
+         hours=[(arjun, 1, 165, "List view and holiday hours")])
+    task(website, "Contact form wording", TODO, "low", 3, leah,
+         "Shorter labels, and say how long a reply normally takes.")
+    task(website, "Move blog posts to the new site", TODO, "medium", 9, leah,
+         "48 posts. Keep the old addresses working with redirects.")
+    task(website, "Accessibility check", TODO, "medium", 14, None,
+         "Keyboard, contrast and screen reader pass on the five main page types.")
+    task(website, "Review budget before phase two", DOING, "high", 2, maya,
+         "Compare hours so far with the estimate and decide what to raise with Fernhill.", internal=True,
          hours=[(maya, 2, 90, "Compared hours with the estimate")],
-         comments=[(maya, "Design is close to the estimate. Raise phase two early.", True)])
+         comments=[(maya, "Design is close to the estimate. Raise phase two early.", True),
+                   (arjun, "The menu page took longer than planned, the rest is on track.", True)])
     task(website, "Compare hosting options", DONE, "low", -6, arjun, internal=True,
          hours=[(arjun, 8, 75, "Short comparison")])
 
-    loyalty = project(north, fernhill_n, "Fernhill loyalty app", [])
-    task(loyalty, "Interview five regular customers", DONE, "high", -4, maya,
+    loyalty = project(north, fernhill_n, "Fernhill loyalty app", [leah])
+    task(loyalty, "Interview five regular customers", DONE, "high", -8, maya,
          hours=[(maya, 9, 300, "Interviews and notes")])
-    task(loyalty, "Points and rewards flow", DOING, "high", 6, maya, hours=[(maya, 1, 160, "Flow diagram")])
-    task(loyalty, "Clickable prototype", TODO, "medium", 18, None)
+    task(loyalty, "Points and rewards flow", DOING, "high", 4, leah,
+         "From scanning the code at the till to redeeming a free drink. Cover the case where the phone is offline.",
+         hours=[(leah, 1, 160, "Flow diagram")],
+         comments=[(elena, "Staff asked if they can add points by hand when the scanner fails.", False)],
+         files=[(leah, "rewards-flow.pdf", FileStatusEnum.pending, False)])
+    task(loyalty, "Clickable prototype", TODO, "medium", 18, leah)
     task(loyalty, "Estimate the build", TODO, "medium", 11, maya, internal=True)
 
     booking = project(north, oakline, "Oakline booking portal", [arjun])
-    task(booking, "Appointment calendar", DOING, "high", 2, arjun,
-         hours=[(arjun, 4, 210, "Calendar view"), (arjun, 2, 195, "Time slots")])
-    task(booking, "Reminder email text", TODO, "low", 8, arjun)
-    task(booking, "Sign-in for patients", DONE, "high", -9, arjun, hours=[(arjun, 11, 330, "Sign-in screens")])
-    task(booking, "Security review notes", TODO, "high", 4, maya, internal=True)
+    task(booking, "Appointment calendar", DOING, "high", -1, arjun,
+         "Week view for reception, day view for patients. Slots are 15 minutes.",
+         hours=[(arjun, 4, 210, "Calendar view"), (arjun, 3, 195, "Time slots")],
+         comments=[(colin, "Reception needs to block out lunch for each dentist separately.", False),
+                   (arjun, "Added. You can set it per dentist in the week view.", False)])
+    task(booking, "Reminder email text", TODO, "low", 5, arjun,
+         "Two reminders: one week before and the day before.")
+    task(booking, "Cancel and rebook an appointment", TODO, "medium", 7, arjun,
+         "Patients can do this up to 24 hours before. After that they are asked to call.")
+    task(booking, "Sign-in for patients", DONE, "high", -9, arjun, hours=[(arjun, 11, 330, "Sign-in screens")],
+         files=[(arjun, "sign-in-screens.pdf", FileStatusEnum.approved, False)])
+    task(booking, "Security review notes", TODO, "high", 6, maya, internal=True)
+
+    catalogue = project(north, kestrel, "Kestrel spring catalogue", [leah])
+    task(catalogue, "Page plan", DONE, "medium", -10, leah, hours=[(leah, 12, 120, "48 page plan")])
+    task(catalogue, "Cover options", DOING, "high", 0, leah,
+         "Three covers: product, landscape and type only.", hours=[(leah, 2, 200, "Three covers")],
+         files=[(leah, "catalogue-covers.pdf", FileStatusEnum.pending, False)])
+    task(catalogue, "Tent and backpack spreads", TODO, "medium", 12, leah)
+    task(catalogue, "Get printing quotes", TODO, "medium", -3, maya,
+         "Ask three printers for 5,000 copies on recycled paper.", internal=True,
+         comments=[(maya, "Two quotes are in. Waiting for the third.", True)])
+    task(catalogue, "Size tables", TODO, "low", 16, None)
 
     form = add(IntakeForm(agency_id=north.id, title="New project request", description="Tell us about your project"))
     add(IntakeSubmission(agency_id=north.id, form_id=form.id, client_name="Priya Nair", client_email="priya@example.com",
@@ -123,18 +172,21 @@ def seed(db: Session):
     add(AgencyMembership(user_id=nadia.id, agency_id=harbour.id, role=RoleEnum.agency_member))
     add(AgencyMembership(user_id=elena.id, agency_id=harbour.id, role=RoleEnum.client_user, client_id=fernhill_h.id))
 
-    campaign = project(harbour, fernhill_h, "Fernhill autumn campaign", [nadia])
+    campaign = project(harbour, fernhill_h, "Fernhill seasonal campaign", [nadia])
     task(campaign, "Campaign key visual", DONE, "high", -5, nadia, hours=[(nadia, 7, 270, "Three directions")],
          comments=[(elena, "We like the second direction.", False)],
          files=[(nadia, "key-visual-b.jpg", FileStatusEnum.approved, False)])
-    task(campaign, "Social media calendar", DOING, "medium", 4, nadia, hours=[(nadia, 1, 100, "First two weeks")])
-    task(campaign, "Email to newsletter readers", TODO, "medium", 10, nadia)
+    task(campaign, "Social media calendar", DOING, "medium", -1, nadia,
+         "Six weeks, three posts a week.", hours=[(nadia, 1, 100, "First two weeks")],
+         files=[(nadia, "social-calendar.xlsx", FileStatusEnum.pending, False)])
+    task(campaign, "Email to newsletter readers", TODO, "medium", 5, nadia)
+    task(campaign, "Window posters for the shops", TODO, "low", 13, nadia)
     task(campaign, "Media spend plan", DOING, "high", 3, tomas, internal=True,
          hours=[(tomas, 2, 80, "Draft split by channel")])
 
-    launch = project(harbour, peak, "Peak Cycles product launch", [])
-    task(launch, "Launch page copy", DOING, "high", 7, tomas, hours=[(tomas, 3, 140, "First draft")])
-    task(launch, "Photo shoot list", TODO, "medium", 12, None)
+    launch = project(harbour, peak, "Peak Cycles product launch")
+    task(launch, "Launch page copy", DOING, "high", 6, tomas, hours=[(tomas, 3, 140, "First draft")])
+    task(launch, "Photo shoot list", TODO, "medium", -2, None)
 
     db.commit()
 
