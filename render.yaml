@@ -1,0 +1,10 @@
+# Free hosting for the live demo. The Dockerfile holds the database too, so nothing else is needed.
+services:
+  - type: web
+    name: agencydesk
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
