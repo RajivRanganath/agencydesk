@@ -4,7 +4,7 @@ A multi-tenant client and project management platform built for agency-client wo
 
 ## Live Demo
 
-Demo: **URL_TO_BE_ADDED**
+Demo: https://agencydesk-c1c6.onrender.com
 
 Use the "Try the demo" buttons on the sign-in page. No sign-up is needed. The free server sleeps when nobody is using it, so the first visit can take a minute or two.
 
