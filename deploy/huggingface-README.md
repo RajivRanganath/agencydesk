@@ -10,6 +10,6 @@ pinned: false
 # AgencyDesk
 
 A client and project management app for agencies, with each agency's data kept separate.
-Use the "Try the demo" buttons on the sign-in page. The data is sample data and resets regularly.
+Pick a role under "Open the demo as" on the sign-in page. The data is sample data and resets regularly.
 
 Source code: https://github.com/RajivRanganath/agencydesk
