@@ -31,6 +31,18 @@ def check_project_access(db: Session, project_id: str, context: dict):
             raise HTTPException(status_code=403, detail="Access denied")
     return project
 
+def check_assignee(db: Session, assignee_id: str, context: dict):
+    """A task can only be assigned to staff of the same agency."""
+    if assignee_id is None:
+        return
+    is_staff = db.query(models.AgencyMembership).filter(
+        models.AgencyMembership.user_id == assignee_id,
+        models.AgencyMembership.agency_id == context["agency_id"],
+        models.AgencyMembership.role != models.RoleEnum.client_user
+    ).first()
+    if not is_staff:
+        raise HTTPException(status_code=400, detail="Assignee is not a team member of this agency")
+
 @router.get("/", response_model=List[schemas.TaskOut])
 def get_tasks(project_id: str = None, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
     agency_id = context["agency_id"]
@@ -54,7 +66,7 @@ def get_tasks(project_id: str = None, db: Session = Depends(get_db), context: di
     if role == models.RoleEnum.client_user:
         query = query.filter(models.Task.is_internal == False)
 
-    return query.all()
+    return query.order_by(models.Task.due_date, models.Task.title).all()
 
 @router.post("/", response_model=schemas.TaskOut)
 def create_task(task: schemas.TaskCreate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
@@ -62,6 +74,7 @@ def create_task(task: schemas.TaskCreate, db: Session = Depends(get_db), context
         raise HTTPException(status_code=403, detail="Clients cannot create tasks")
         
     check_project_access(db, task.project_id, context)
+    check_assignee(db, task.assignee_id, context)
     
     new_task = models.Task(
         agency_id=context["agency_id"],
@@ -103,13 +116,14 @@ def update_task(task_id: str, task_update: schemas.TaskCreate, db: Session = Dep
         raise HTTPException(status_code=404, detail="Task not found")
         
     check_project_access(db, task.project_id, context)
+    check_assignee(db, task_update.assignee_id, context)
     
     # BONUS: Automations & Notifications
     if task.status != task_update.status and task.assignee_id:
         notif = models.Notification(
             agency_id=context["agency_id"],
             user_id=task.assignee_id,
-            message=f"Task '{task.title}' status changed to {task_update.status}"
+            message=f"Task '{task.title}' status changed to {task_update.status.value}"
         )
         db.add(notif)
     

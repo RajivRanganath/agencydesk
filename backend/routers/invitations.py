@@ -10,6 +10,16 @@ def create_invitation(invite: schemas.InviteCreate, db: Session = Depends(get_db
     if context["role"] != models.RoleEnum.agency_admin:
         raise HTTPException(status_code=403, detail="Only admins can invite")
         
+    if invite.role == models.RoleEnum.client_user:
+        client = db.query(models.Client).filter(
+            models.Client.id == invite.client_id,
+            models.Client.agency_id == context["agency_id"]
+        ).first()
+        if not client:
+            raise HTTPException(status_code=400, detail="A client invite needs a client of this agency")
+    elif invite.client_id:
+        raise HTTPException(status_code=400, detail="Only client invites can have a client")
+
     # Check if a pending invite already exists for this email, agency, and client
     existing_invite = db.query(models.Invitation).filter(
         models.Invitation.email == invite.email,

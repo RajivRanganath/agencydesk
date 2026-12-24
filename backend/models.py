@@ -63,6 +63,10 @@ class AgencyMembership(Base):
     agency = relationship("Agency", back_populates="memberships")
     client = relationship("Client")
 
+    @property
+    def agency_name(self):
+        return self.agency.name
+
 class Project(Base):
     __tablename__ = "projects"
     id = Column(String, primary_key=True, default=generate_uuid)
@@ -74,6 +78,10 @@ class Project(Base):
     client = relationship("Client", back_populates="projects")
     tasks = relationship("Task", back_populates="project")
     members = relationship("ProjectMember", back_populates="project")
+
+    @property
+    def client_name(self):
+        return self.client.name
 
 class ProjectMember(Base):
     __tablename__ = "project_members"

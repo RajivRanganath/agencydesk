@@ -2,14 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
 import models, schemas, security
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import date
 
 router = APIRouter()
 
 class TimeEntryCreate(BaseModel):
     task_id: str
-    duration_minutes: int
+    duration_minutes: int = Field(gt=0, le=24 * 60)
     note: str
     date: date
 
@@ -32,4 +32,5 @@ def log_time(entry: TimeEntryCreate, db: Session = Depends(get_db), context: dic
     )
     db.add(new_entry)
     db.commit()
+    db.refresh(new_entry)
     return new_entry

@@ -1,17 +1,21 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from sqlalchemy.orm import Session
 from database import get_db
-import models, schemas, security
+import models, schemas, security, settings
 import os
 import shutil
+import uuid
 
 router = APIRouter()
 
-UPLOAD_DIR = "uploads"
+UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/{task_id}")
 def upload_file(task_id: str, file: UploadFile = File(...), is_internal: bool = False, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    if settings.DEMO_MODE:
+        raise HTTPException(status_code=403, detail="File uploads are turned off in the live demo")
+
     # Check if they can access this task
     from routers.tasks import get_task
     task = get_task(task_id, db, context)
@@ -20,7 +24,8 @@ def upload_file(task_id: str, file: UploadFile = File(...), is_internal: bool = 
     if context["role"] == models.RoleEnum.client_user and is_internal:
         raise HTTPException(status_code=403, detail="Clients cannot create internal files")
     
-    file_location = f"{UPLOAD_DIR}/{context['agency_id']}_{task_id}_{file.filename}"
+    # The name on disk is random, so the uploaded name cannot pick a path or overwrite another file
+    file_location = f"{UPLOAD_DIR}/{uuid.uuid4()}"
     with open(file_location, "wb+") as file_object:
         shutil.copyfileobj(file.file, file_object)
         
@@ -65,6 +70,10 @@ def update_file_status(file_id: str, status_update: FileStatusUpdate, db: Sessio
     if not file:
         raise HTTPException(status_code=404, detail="File not found")
         
+    # The file is only as visible as its task: checks the project, the client and internal tasks
+    from routers.tasks import get_task
+    get_task(file.task_id, db, context)
+
     # Check if client can access it
     if context["role"] == models.RoleEnum.client_user and file.is_internal:
         raise HTTPException(status_code=404, detail="File not found")

@@ -29,6 +29,7 @@ class TokenData(BaseModel):
 class AgencyMembershipOut(BaseModel):
     id: str
     agency_id: str
+    agency_name: str
     role: RoleEnum
     client_id: Optional[str]
     class Config:
@@ -44,11 +45,11 @@ class LoginResponse(BaseModel):
 class TaskCreate(BaseModel):
     project_id: str
     title: str
-    status: Optional[TaskStatusEnum] = TaskStatusEnum.todo
-    priority: Optional[str] = "medium"
+    status: TaskStatusEnum = TaskStatusEnum.todo
+    priority: str = "medium"
     assignee_id: Optional[str] = None
     due_date: Optional[date] = None
-    is_internal: Optional[bool] = False
+    is_internal: bool = False
 
 class TaskOut(BaseModel):
     id: str
@@ -67,6 +68,7 @@ class ProjectOut(BaseModel):
     id: str
     name: str
     client_id: str
+    client_name: str
     class Config:
         from_attributes = True
 

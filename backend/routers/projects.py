@@ -25,7 +25,7 @@ def get_projects(db: Session = Depends(get_db), context: dict = Depends(security
         query = query.join(models.ProjectMember).filter(models.ProjectMember.user_id == user_id)
     # agency_admin sees all projects in the agency
     
-    return query.all()
+    return query.order_by(models.Project.name).all()
 
 @router.delete("/{project_id}/members/{user_id}")
 def remove_project_member(project_id: str, user_id: str, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):

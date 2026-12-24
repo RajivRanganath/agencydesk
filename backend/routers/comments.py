@@ -53,4 +53,4 @@ def get_comments(task_id: str, db: Session = Depends(get_db), context: dict = De
     if context["role"] == models.RoleEnum.client_user:
         query = query.filter(models.Comment.is_internal == False)
         
-    return query.all()
+    return query.order_by(models.Comment.created_at).all()
