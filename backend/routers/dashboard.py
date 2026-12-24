@@ -26,6 +26,7 @@ def get_dashboard(project_id: str, db: Session = Depends(get_db), context: dict 
     total_tasks = len(tasks)
     todo = sum(1 for t in tasks if t.status == models.TaskStatusEnum.todo)
     in_progress = sum(1 for t in tasks if t.status == models.TaskStatusEnum.in_progress)
+    client_review = sum(1 for t in tasks if t.status == models.TaskStatusEnum.client_review)
     done = sum(1 for t in tasks if t.status == models.TaskStatusEnum.done)
     
     # Calculate hours logged. If client_user, they might only see time for client_visible tasks?
@@ -44,6 +45,7 @@ def get_dashboard(project_id: str, db: Session = Depends(get_db), context: dict 
         total_tasks=total_tasks,
         todo_tasks=todo,
         in_progress_tasks=in_progress,
+        client_review_tasks=client_review,
         done_tasks=done,
         total_hours_logged=total_minutes / 60.0
     )

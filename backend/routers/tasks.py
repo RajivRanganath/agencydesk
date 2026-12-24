@@ -43,6 +43,11 @@ def check_assignee(db: Session, assignee_id: str, context: dict):
     if not is_staff:
         raise HTTPException(status_code=400, detail="Assignee is not a team member of this agency")
 
+def check_review(status: models.TaskStatusEnum, is_internal: bool):
+    """Clients never see internal tasks, so one of those can never be waiting for them."""
+    if is_internal and status == models.TaskStatusEnum.client_review:
+        raise HTTPException(status_code=400, detail="The client cannot see this task, so it cannot go to client review")
+
 def visible_tasks(db: Session, context: dict, project_id: str = None):
     """Query for every task this person may see in the current agency."""
     agency_id = context["agency_id"]
@@ -74,7 +79,7 @@ def change_status(db: Session, task: models.Task, new_status: models.TaskStatusE
         db.add(models.Notification(
             agency_id=context["agency_id"],
             user_id=task.assignee_id,
-            message=f"Task '{task.title}' status changed to {new_status.value}"
+            message=f"Task '{task.title}' status changed to {new_status.value.replace('_', ' ')}"
         ))
     task.status = new_status
 
@@ -91,6 +96,7 @@ def create_task(task: schemas.TaskCreate, db: Session = Depends(get_db), context
         
     check_project_access(db, task.project_id, context)
     check_assignee(db, task.assignee_id, context)
+    check_review(task.status, task.is_internal)
     
     new_task = models.Task(
         agency_id=context["agency_id"],
@@ -133,6 +139,7 @@ def update_task(task_id: str, task_update: schemas.TaskCreate, db: Session = Dep
         
     check_project_access(db, task.project_id, context)
     check_assignee(db, task_update.assignee_id, context)
+    check_review(task_update.status, task_update.is_internal)
     
     # BONUS: Automations & Notifications
     change_status(db, task, task_update.status, context)
@@ -150,12 +157,20 @@ def update_task(task_id: str, task_update: schemas.TaskCreate, db: Session = Dep
     return task
 
 @router.patch("/{task_id}", response_model=schemas.TaskOut)
-def update_task_status(task_id: str, update: schemas.TaskStatusUpdate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+def patch_task(task_id: str, changes: schemas.TaskPatch, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
     if context["role"] == models.RoleEnum.client_user:
         raise HTTPException(status_code=403, detail="Clients cannot update tasks or change status")
 
     task = get_task(task_id, db, context)
-    change_status(db, task, update.status, context)
+    sent = changes.model_fields_set
+    if "assignee_id" in sent:
+        check_assignee(db, changes.assignee_id, context)
+        task.assignee_id = changes.assignee_id
+    if "due_date" in sent:
+        task.due_date = changes.due_date
+    if "status" in sent:
+        check_review(changes.status, task.is_internal)
+        change_status(db, task, changes.status, context)
     db.commit()
     db.refresh(task)
     return task

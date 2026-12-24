@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
-import models, schemas, security
+import models, schemas, security, settings
 
 router = APIRouter()
 
@@ -46,6 +46,10 @@ def create_invitation(invite: schemas.InviteCreate, db: Session = Depends(get_db
 
 @router.post("/{invitation_id}/accept")
 def accept_invitation(invitation_id: str, db: Session = Depends(get_db), current_user: models.User = Depends(security.get_current_user)):
+    if settings.DEMO_MODE:
+        # Would tie two visitors' private copies of the sample data together
+        raise HTTPException(status_code=403, detail="Invitations are turned off in the live demo")
+
     # Accepts the invite for the logged in user
     invite = db.query(models.Invitation).filter(
         models.Invitation.id == invitation_id,

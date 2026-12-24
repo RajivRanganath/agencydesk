@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from database import get_db
 import models, schemas, security, settings
@@ -11,6 +12,8 @@ router = APIRouter()
 
 UPLOAD_DIR = os.getenv("UPLOAD_DIR", "uploads")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
 
 @router.post("/{task_id}", response_model=schemas.FileOut)
 def upload_file(task_id: str, file: UploadFile = File(...), is_internal: bool = False, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
@@ -73,27 +76,57 @@ def get_files(task_id: str, db: Session = Depends(get_db), context: dict = Depen
         
     return query.all()
 
+def get_visible_file(file_id: str, db: Session, context: dict):
+    file = db.query(models.FileAttachment).filter(
+        models.FileAttachment.id == file_id,
+        models.FileAttachment.agency_id == context["agency_id"]
+    ).first()
+
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found")
+
+    # The file is only as visible as its task: checks the project, the client and internal tasks
+    from routers.tasks import get_task
+    get_task(file.task_id, db, context)
+
+    if context["role"] == models.RoleEnum.client_user and file.is_internal:
+        raise HTTPException(status_code=404, detail="File not found")
+    return file
+
+@router.get("/{file_id}/download")
+def download_file(file_id: str, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
+    file = get_visible_file(file_id, db, context)
+    if not os.path.isfile(file.file_path):
+        raise HTTPException(status_code=404, detail="This file is not stored any more")
+    # Only plain image types keep their type. Everything else is sent as unknown bytes, so an uploaded
+    # page or script is never run by the browser.
+    media_type = IMAGE_TYPES.get(os.path.splitext(file.filename)[1].lower(), "application/octet-stream")
+    return FileResponse(file.file_path, media_type=media_type, filename=file.filename,
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600"})
+
+def move_task_after_decision(db: Session, file: models.FileAttachment, context: dict):
+    """A decision on a file the client can see also moves its task along."""
+    from routers.tasks import change_status
+    task = file.task
+    if file.is_internal or task.is_internal:
+        return
+    Status, FileStatus = models.TaskStatusEnum, models.FileStatusEnum
+    if file.status == FileStatus.pending:
+        # A decision was taken back
+        change_status(db, task, Status.client_review, context)
+    elif task.status == Status.client_review:
+        if file.status == FileStatus.needs_changes:
+            change_status(db, task, Status.in_progress, context)
+        elif all(f.status == FileStatus.approved for f in task.files if not f.is_internal):
+            change_status(db, task, Status.done, context)
+
 class FileStatusUpdate(schemas.BaseModel):
     status: models.FileStatusEnum
 
 @router.put("/{file_id}/status", response_model=schemas.FileOut)
 def update_file_status(file_id: str, status_update: FileStatusUpdate, db: Session = Depends(get_db), context: dict = Depends(security.get_current_agency_context)):
-    file = db.query(models.FileAttachment).filter(
-        models.FileAttachment.id == file_id,
-        models.FileAttachment.agency_id == context["agency_id"]
-    ).first()
-    
-    if not file:
-        raise HTTPException(status_code=404, detail="File not found")
-        
-    # The file is only as visible as its task: checks the project, the client and internal tasks
-    from routers.tasks import get_task
-    get_task(file.task_id, db, context)
+    file = get_visible_file(file_id, db, context)
 
-    # Check if client can access it
-    if context["role"] == models.RoleEnum.client_user and file.is_internal:
-        raise HTTPException(status_code=404, detail="File not found")
-        
     # BONUS: Automations & Notifications
     if file.status != status_update.status:
         notif = models.Notification(
@@ -102,8 +135,9 @@ def update_file_status(file_id: str, status_update: FileStatusUpdate, db: Sessio
             message=f"File '{file.filename}' status updated to {status_update.status.value}"
         )
         db.add(notif)
-        
-    file.status = status_update.status
+        file.status = status_update.status
+        move_task_after_decision(db, file, context)
+
     db.commit()
     db.refresh(file)
     return file

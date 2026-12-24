@@ -1,4 +1,3 @@
-import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,33 +10,22 @@ from sqlalchemy.orm import Session
 
 import settings
 from body_limit import BodyLimitMiddleware
-from database import DATABASE_URL, engine, Base, get_db
-from demo import DEMO_ACCOUNTS, DEMO_PASSWORD
-from seed import seed_data
-from routers import auth, projects, tasks, time_tracking, files, dashboard, comments, invitations, intake, notifications, team
+from database import DATABASE_URL, SessionLocal, engine, Base, get_db
+from seed import delete_everything
+from routers import auth, projects, tasks, time_tracking, files, dashboard, comments, invitations, intake, notifications, team, demo
 
 # SQLite is only for quick local runs, so its tables are made here. PostgreSQL uses Alembic.
 if DATABASE_URL.startswith("sqlite"):
     Base.metadata.create_all(bind=engine)
 
-async def reset_demo_regularly():
-    while True:
-        await asyncio.sleep(settings.DEMO_RESET_SECONDS)
-        try:
-            await asyncio.to_thread(seed_data, data_only=True)
-        except Exception as error:  # keep the old data and try again next time
-            print("Demo reset failed:", error)
-
 @asynccontextmanager
 async def lifespan(app):
-    """In demo mode, replace all data with the sample data at startup and every few hours."""
-    if not settings.DEMO_MODE:
-        yield
-        return
-    seed_data(data_only=True)
-    resets = asyncio.create_task(reset_demo_regularly())
+    """The demo starts empty. Every visitor gets their own sample data when they sign in."""
+    if settings.DEMO_MODE:
+        with SessionLocal() as db:
+            delete_everything(db)
+            db.commit()
     yield
-    resets.cancel()
 
 app = FastAPI(title="AgencyDesk API", lifespan=lifespan)
 
@@ -60,18 +48,12 @@ app.include_router(invitations.router, prefix="/api/invitations", tags=["invitat
 app.include_router(intake.router, prefix="/api/intake", tags=["intake"])
 app.include_router(notifications.router, prefix="/api/notifications", tags=["notifications"])
 app.include_router(team.router, prefix="/api/team", tags=["team"])
+app.include_router(demo.router, prefix="/api/demo", tags=["demo"])
 
 @app.get("/api/health")
 def health_check(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
     return {"status": "ok"}
-
-@app.get("/api/demo")
-def demo_accounts():
-    """Tells the sign-in page which demo buttons to show. Empty outside demo mode."""
-    if not settings.DEMO_MODE:
-        return {"accounts": []}
-    return {"accounts": [{**account, "password": DEMO_PASSWORD} for account in DEMO_ACCOUNTS]}
 
 DIST = Path(settings.FRONTEND_DIST).resolve()
 

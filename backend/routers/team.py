@@ -21,7 +21,7 @@ def get_team(db: Session = Depends(get_db), context: dict = Depends(security.get
     assigned = {}
     for row in db.query(models.ProjectMember).filter(models.ProjectMember.agency_id == context["agency_id"]):
         if row.project_id in project_names:
-            assigned.setdefault(row.user_id, []).append(project_names[row.project_id])
+            assigned.setdefault(row.user_id, set()).add(row.project_id)
 
     people = []
     memberships = db.query(models.AgencyMembership).filter(
@@ -31,11 +31,12 @@ def get_team(db: Session = Depends(get_db), context: dict = Depends(security.get
         if is_client and not is_admin and m.client_id not in client_ids:
             continue
         if is_client:
-            theirs = [p.name for p in projects if p.client_id == m.client_id]
+            theirs = [p.id for p in projects if p.client_id == m.client_id]
         else:
-            theirs = sorted(assigned.get(m.user_id, []))
+            theirs = [p.id for p in projects if p.id in assigned.get(m.user_id, ())]
         people.append({
             "user_id": m.user_id, "full_name": m.user.full_name, "email": m.user.email, "role": m.role,
-            "client_name": m.client.name if m.client else None, "projects": theirs,
+            "client_name": m.client.name if m.client else None, "projects": [project_names[i] for i in theirs],
+            "project_ids": theirs,
         })
     return people

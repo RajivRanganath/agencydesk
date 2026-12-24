@@ -3,6 +3,7 @@
 Two agencies are built with the same shape. Agency A also has a second client and a second
 project, so access inside one agency can be checked as well as access between agencies.
 """
+import tempfile
 from types import SimpleNamespace
 
 import pytest
@@ -16,6 +17,10 @@ from security import get_password_hash
 Role = models.RoleEnum
 PASSWORD_HASH = get_password_hash("test")
 MISSING = "00000000-0000-0000-0000-000000000000"
+
+with tempfile.NamedTemporaryFile(delete=False) as stored:
+    stored.write(b"file content")
+STORED_FILE = stored.name
 
 
 def build_agency(db, key):
@@ -45,12 +50,12 @@ def build_agency(db, key):
         add(models.Comment(agency_id=ids.agency, task_id=ids.visible_task, user_id=ids.admin,
                            content=f"{kind} comment {key}", is_internal=internal))
         file = add(models.FileAttachment(agency_id=ids.agency, task_id=ids.visible_task, uploaded_by_id=ids.member,
-                                         filename=f"{kind}_{key}.pdf", file_path="none", is_internal=internal))
+                                         filename=f"{kind}_{key}.pdf", file_path=STORED_FILE, is_internal=internal))
         setattr(ids, f"{kind}_file", file.id)
     # A file that is not marked internal, sitting on a task that is
     ids.file_on_internal_task = add(models.FileAttachment(
         agency_id=ids.agency, task_id=ids.internal_task, uploaded_by_id=ids.member,
-        filename=f"hidden_{key}.pdf", file_path="none")).id
+        filename=f"hidden_{key}.pdf", file_path=STORED_FILE)).id
     ids.notification = add(models.Notification(agency_id=ids.agency, user_id=ids.admin, message=f"note {key}")).id
     ids.form = add(models.IntakeForm(agency_id=ids.agency, title=f"Form {key}")).id
     return ids
@@ -73,7 +78,7 @@ def world():
         db.add(other_task)
         db.flush()
         other_file = models.FileAttachment(agency_id=a.agency, task_id=other_task.id, uploaded_by_id=a.admin,
-                                           filename="other.pdf", file_path="none")
+                                           filename="other.pdf", file_path=STORED_FILE)
         db.add(other_file)
         db.commit()
         other = SimpleNamespace(client=other_client.id, project=other_project.id, task=other_task.id, file=other_file.id)
@@ -120,6 +125,7 @@ def requests_against(target):
         "create comment": ("POST", "/api/comments/", {"json": {"task_id": target.visible_task, "content": "x"}}),
         "list files": ("GET", f"/api/files/{target.visible_task}", {}),
         "upload file": ("POST", f"/api/files/{target.visible_task}", {"files": {"file": ("x.txt", b"x")}}),
+        "download file": ("GET", f"/api/files/{target.visible_file}/download", {}),
         "change file status": ("PUT", f"/api/files/{target.visible_file}/status", {"json": {"status": "approved"}}),
         "log time": ("POST", "/api/time/", {"json": time_entry}),
         "remove project member": ("DELETE", f"/api/projects/{target.project}/members/{target.member}", {}),
@@ -171,7 +177,7 @@ def test_lists_only_contain_own_agency(world):
 
 def test_every_route_checks_login_and_membership(world):
     """Walks the API schema, so a new route without the agency check fails here."""
-    open_routes = {"/api/health", "/api/demo", "/api/auth/login", "/api/intake/submit/{form_id}"}
+    open_routes = {"/api/health", "/api/demo", "/api/demo/login", "/api/auth/login", "/api/intake/submit/{form_id}"}
     no_agency_needed = {"/api/auth/me", "/api/invitations/{invitation_id}/accept"}
     outsider = as_user("admin_a", world.b.agency)
     no_agency = as_user("admin_a")
@@ -203,7 +209,9 @@ def test_task_cannot_be_assigned_outside_agency_staff(world, assignee):
     body = task_body(world.a.project, assignee_id=user_id)
     before = snapshot()
     assert send("POST", "/api/tasks/", json=body).status_code == 400
-    assert send("PUT", f"/api/tasks/{world.a.visible_task}", json=body).status_code == 400
+    path = f"/api/tasks/{world.a.visible_task}"
+    assert send("PUT", path, json=body).status_code == 400
+    assert send("PATCH", path, json={"assignee_id": user_id, "status": "done"}).status_code == 400
     assert snapshot() == before
 
 
@@ -350,6 +358,8 @@ def test_client_gets_404_for_anything_on_an_internal_task(world):
         send("POST", "/api/comments/", json={"task_id": task, "content": "x"}),
         send("POST", f"/api/files/{task}", files={"file": ("x.txt", b"x")}),
         send("PUT", f"/api/files/{world.a.internal_file}/status", json={"status": "approved"}),
+        send("GET", f"/api/files/{world.a.internal_file}/download"),
+        send("GET", f"/api/files/{world.a.file_on_internal_task}/download"),
         send("PUT", f"/api/files/{world.a.file_on_internal_task}/status", json={"status": "approved"}),
     ]
     assert [r.status_code for r in responses] == [404] * len(responses)

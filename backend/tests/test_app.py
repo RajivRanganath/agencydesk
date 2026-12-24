@@ -1,4 +1,4 @@
-"""Demo sign-in, sample data, body limit and the secret key."""
+"""Sample data, body limit and the secret key."""
 import os
 import subprocess
 import sys
@@ -7,12 +7,11 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-import settings
 from body_limit import BodyLimitMiddleware
 from conftest import TestingSessionLocal, client, engine
 from database import Base
-from demo import DEMO_ACCOUNTS, DEMO_PASSWORD
-from seed import seed
+from models import FileAttachment
+from seed import SAMPLE_PASSWORD, seed
 
 
 @pytest.fixture
@@ -26,17 +25,15 @@ def seeded():
     Base.metadata.drop_all(bind=engine)
 
 
-def test_demo_accounts_see_only_their_own_projects(seeded):
+def test_sample_accounts_see_only_their_own_projects(seeded):
     expected = {
-        "admin@agencyone.com": [{"Fernhill website redesign", "Fernhill loyalty app", "Oakline booking portal",
-                                  "Kestrel spring catalogue"}],
-        "member@agencyone.com": [{"Fernhill website redesign", "Oakline booking portal"}],
-        "contact@sharedclient.com": [{"Fernhill website redesign", "Fernhill loyalty app"}, {"Fernhill seasonal campaign"}],
-        "admin@agencytwo.com": [{"Fernhill seasonal campaign", "Peak Cycles product launch"}],
+        "admin@agencyone.com": [{"Fernhill website", "Fernhill loyalty", "Oakline booking", "Kestrel catalogue"}],
+        "member@agencyone.com": [{"Fernhill website", "Oakline booking"}],
+        "contact@sharedclient.com": [{"Fernhill website", "Fernhill loyalty"}, {"Fernhill winter ads"}],
+        "admin@agencytwo.com": [{"Fernhill winter ads", "Peak Cycles launch"}],
     }
-    assert {a["email"] for a in DEMO_ACCOUNTS} == set(expected)
     for email, projects in expected.items():
-        login = client.post("/api/auth/login", data={"username": email, "password": DEMO_PASSWORD}).json()
+        login = client.post("/api/auth/login", data={"username": email, "password": SAMPLE_PASSWORD}).json()
         seen = [
             {p["name"] for p in client.get("/api/projects/", headers={
                 "Authorization": f"Bearer {login['access_token']}", "X-Agency-ID": m["agency_id"]}).json()}
@@ -45,19 +42,10 @@ def test_demo_accounts_see_only_their_own_projects(seeded):
         assert seen == projects, email
 
 
-def test_demo_accounts_are_only_offered_in_demo_mode(monkeypatch):
-    assert client.get("/api/demo").json() == {"accounts": []}
-    monkeypatch.setattr(settings, "DEMO_MODE", True)
-    assert len(client.get("/api/demo").json()["accounts"]) == 4
-
-
-def test_uploads_are_off_in_demo_mode(seeded, monkeypatch):
-    monkeypatch.setattr(settings, "DEMO_MODE", True)
-    login = client.post("/api/auth/login", data={"username": "admin@agencyone.com", "password": DEMO_PASSWORD}).json()
-    headers = {"Authorization": f"Bearer {login['access_token']}", "X-Agency-ID": login["memberships"][0]["agency_id"]}
-    task_id = client.get("/api/tasks/", headers=headers).json()[0]["id"]
-    response = client.post(f"/api/files/{task_id}", headers=headers, files={"file": ("x.html", b"x")})
-    assert response.status_code == 403
+def test_every_sample_file_can_be_opened(seeded):
+    with TestingSessionLocal() as db:
+        paths = [f.file_path for f in db.query(FileAttachment)]
+    assert len(paths) >= 10 and all(os.path.isfile(p) for p in paths)
 
 
 def test_large_bodies_are_refused():

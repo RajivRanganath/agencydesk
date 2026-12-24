@@ -1,6 +1,6 @@
 #!/bin/sh
 # Starts PostgreSQL from the template made in the Dockerfile, then runs the app.
-# In demo mode the app adds the sample data itself, at startup and every few hours.
+# In demo mode every visitor gets their own sample data when they sign in.
 set -e
 
 # PostgreSQL refuses to run as root, so switch user if the host starts the container as root
@@ -10,7 +10,7 @@ fi
 
 RUN_DIR=/tmp/agencydesk
 
-# Always begin from the template (tables, no rows), so a restart puts the demo back to its first state
+# Always begin from the template (tables, no rows)
 rm -rf "$RUN_DIR"
 mkdir -m 700 "$RUN_DIR"
 cp -r "$HOME/pgtemplate" "$RUN_DIR/data"

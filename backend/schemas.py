@@ -52,8 +52,11 @@ class TaskCreate(BaseModel):
     due_date: Optional[date] = None
     is_internal: bool = False
 
-class TaskStatusUpdate(BaseModel):
-    status: TaskStatusEnum
+class TaskPatch(BaseModel):
+    """Only the fields that are sent are changed. The status can be left out, but not emptied."""
+    status: TaskStatusEnum = None
+    assignee_id: Optional[str] = None
+    due_date: Optional[date] = None
 
 class TaskOut(BaseModel):
     id: str
@@ -76,6 +79,7 @@ class ProjectOut(BaseModel):
     name: str
     client_id: str
     client_name: str
+    color: Optional[str]
     class Config:
         from_attributes = True
 
@@ -100,6 +104,7 @@ class DashboardStats(BaseModel):
     total_tasks: int
     todo_tasks: int
     in_progress_tasks: int
+    client_review_tasks: int
     done_tasks: int
     total_hours_logged: float
 
@@ -121,6 +126,7 @@ class FileOut(BaseModel):
     id: str
     task_id: str
     task_title: str
+    project_id: str
     project_name: str
     filename: str
     uploaded_by_name: str
@@ -136,3 +142,12 @@ class TeamMemberOut(BaseModel):
     role: RoleEnum
     client_name: Optional[str]
     projects: List[str]
+    project_ids: List[str]
+
+class DemoLogin(BaseModel):
+    account: str
+    sandbox: Optional[str] = None  # from an earlier demo sign-in, to open the same copy as someone else
+    today: Optional[date] = None  # the date where the visitor is
+
+class DemoLoginResponse(LoginResponse):
+    sandbox: str

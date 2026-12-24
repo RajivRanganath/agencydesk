@@ -1,9 +1,11 @@
 import os
 
 # Turns on the demo sign-in buttons, turns uploads off and lowers the request size limit.
-# WARNING: it also replaces everything in the database with sample data, at startup and regularly.
+# WARNING: it also empties the database at startup.
 DEMO_MODE = os.getenv("DEMO_MODE") == "1"
+# How long a visitor's copy of the sample data is kept, and how many copies are kept at most
 DEMO_RESET_SECONDS = int(os.getenv("DEMO_RESET_SECONDS", 6 * 60 * 60))
+DEMO_MAX_SANDBOXES = int(os.getenv("DEMO_MAX_SANDBOXES", 200))
 
 # Largest request body accepted, uploads included.
 MAX_BODY_BYTES = 64 * 1024 if DEMO_MODE else 10 * 1024 * 1024

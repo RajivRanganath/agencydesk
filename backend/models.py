@@ -14,6 +14,7 @@ class RoleEnum(str, enum.Enum):
 class TaskStatusEnum(str, enum.Enum):
     todo = "todo"
     in_progress = "in_progress"
+    client_review = "client_review"
     done = "done"
 
 class FileStatusEnum(str, enum.Enum):
@@ -73,6 +74,7 @@ class Project(Base):
     agency_id = Column(String, ForeignKey("agencies.id"), nullable=False, index=True)
     client_id = Column(String, ForeignKey("clients.id"), nullable=False)
     name = Column(String, nullable=False)
+    color = Column(String, nullable=True)  # a name from the frontend palette, for example "green"
 
     agency = relationship("Agency", back_populates="projects")
     client = relationship("Client", back_populates="projects")
@@ -160,6 +162,10 @@ class FileAttachment(Base):
         return self.task.title
 
     @property
+    def project_id(self):
+        return self.task.project_id
+
+    @property
     def project_name(self):
         return self.task.project.name
 
@@ -218,3 +224,10 @@ class Notification(Base):
     message = Column(String, nullable=False)
     is_read = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
+
+class DemoSandbox(Base):
+    """One visitor's private copy of the sample data. Only used in demo mode, see demo.py."""
+    __tablename__ = "demo_sandboxes"
+    id = Column(String, primary_key=True)  # random, and known only to that visitor's browser
+    created_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    data_json = Column(String, nullable=False)  # ids of its agencies and users
