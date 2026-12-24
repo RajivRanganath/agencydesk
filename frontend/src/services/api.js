@@ -7,22 +7,22 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+
   const agencyId = localStorage.getItem('agency_id');
-  if (agencyId) {
-    config.headers['X-Agency-ID'] = agencyId;
-  }
-  
+  if (agencyId) config.headers['X-Agency-ID'] = agencyId;
+
   return config;
 });
+
+export const clearSession = () => {
+  ['access_token', 'agency_id', 'memberships'].forEach((key) => localStorage.removeItem(key));
+};
 
 // The session ends when it expires or when the demo data is reset: go back to the sign-in page
 api.interceptors.response.use(undefined, (error) => {
   if (error.response?.status === 401 && error.config.url !== '/auth/login') {
-    ['access_token', 'agency_id', 'memberships'].forEach((key) => localStorage.removeItem(key));
+    clearSession();
     if (window.location.pathname !== '/login') window.location.assign('/login');
   }
   return Promise.reject(error);

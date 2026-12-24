@@ -10,8 +10,8 @@ Use the "Try the demo" buttons on the sign-in page. No sign-up is needed. The fr
 
 - **Agency admin**: sees every project and internal task of Northlight Studio.
 - **Team member**: sees only the projects they are assigned to.
-- **Client**: works with both agencies and never sees internal tasks. Switch agency in the sidebar.
-- **Admin of another agency**: sees only Harbour Digital's data.
+- **Client**: works with both agencies and never sees internal tasks. Switch agency at the top of the page.
+- **Other agency admin**: sees only Harbour Digital's data.
 
 The demo runs on PostgreSQL with sample data. All changes are thrown away when the server restarts, and every 6 hours while it runs. File uploads are turned off.
 
