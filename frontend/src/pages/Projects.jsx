@@ -1,84 +1,48 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { Avatar } from '../components/bits';
+import { Thumb } from '../components/FilePreview';
+import { Screen } from '../components/Screen';
 import { useAuth } from '../contexts/AuthContext';
-import { Loaded, Page } from '../components/Page';
-import { TaskList } from '../components/TaskList';
-import { count, hours, isLate } from '../services/format';
+import { useWorkspace } from '../contexts/WorkspaceContext';
+import { projectColor } from '../services/colors';
+import { count, hours, isLate, isOpen } from '../services/format';
 import useApi from '../services/useApi';
 
-const progress = (tasks) => ({
-  total: tasks.length,
-  done: tasks.filter((t) => t.status === 'done').length,
-  late: tasks.filter(isLate).length,
-});
+const Hours = ({ project }) => {
+  const stats = useApi(`/dashboard/${project.id}`);
+  return <span className="spent">{stats.data && `${hours(Math.round(stats.data.total_hours_logged * 60))} spent`}</span>;
+};
 
-export const Projects = () => {
-  const projects = useApi('/projects/');
-  const tasks = useApi('/tasks/');
+const ProjectRow = ({ project }) => {
+  const { isClient } = useAuth();
+  const { tasks, files } = useWorkspace();
+  const mine = tasks.filter((t) => t.project_id === project.id);
+  const done = mine.filter((t) => !isOpen(t)).length;
+  const late = mine.filter(isLate).length;
+  const cover = files.filter((f) => f.project_id === project.id && !f.is_internal).sort((a, b) => (b.status === 'pending') - (a.status === 'pending'))[0];
+  const people = [...new Set(mine.map((t) => t.assignee_name).filter(Boolean))].sort();
   return (
-    <Page title="Projects">
-      <h1>Projects</h1>
-      <Loaded of={[projects, tasks]} what="projects">
-        {() => (projects.data.length === 0 ? <p className="notice">You are not on any projects in this agency.</p> : (
-          <table className="projects">
-            <thead>
-              <tr>
-                <th scope="col">Project</th>
-                <th scope="col" className="col-project">Client</th>
-                <th scope="col">Done</th>
-                <th scope="col" className="col-late">Overdue</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projects.data.map((p) => {
-                const { total, done, late } = progress(tasks.data.filter((t) => t.project_id === p.id));
-                return (
-                  <tr key={p.id}>
-                    <td>
-                      <Link className="row-link" to={`/projects/${p.id}`}>{p.name}</Link>
-                      <span className="small-only">{p.client_name}</span>
-                    </td>
-                    <td className="col-project">{p.client_name}</td>
-                    <td className="col-progress">
-                      <progress max={total || 1} value={done} aria-hidden="true" /> {done} of {total}
-                    </td>
-                    <td className="col-late">{late > 0 ? <span className="late">{late}</span> : <span className="muted">None</span>}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        ))}
-      </Loaded>
-    </Page>
+    <Link className="project-row" to={`/projects/${project.id}`}>
+      <span className="cover" style={{ background: projectColor(project) }}>{cover ? <Thumb file={cover} /> : project.name[0]}</span>
+      <span className="who"><b className="cut">{project.name}</b><span className="cut">{project.client_name}</span></span>
+      <span className="progress">
+        <span className="bar"><i style={{ width: `${mine.length ? (done / mine.length) * 100 : 0}%`, background: projectColor(project) }} /></span>
+        {done} of {count(mine.length, 'task')} done
+      </span>
+      <span className={late ? 'due late' : 'due'}>{late ? `${late} late` : 'On time'}</span>
+      {!isClient && <Hours project={project} />}
+      <span className="faces">{people.map((name) => <Avatar key={name} name={name} />)}</span>
+    </Link>
   );
 };
 
-export const Project = () => {
-  const { id } = useParams();
-  const { isClient } = useAuth();
-  const projects = useApi('/projects/');
-  const tasks = useApi(`/tasks/?project_id=${encodeURIComponent(id)}`);
-  const stats = useApi(`/dashboard/${encodeURIComponent(id)}`);
-  const project = projects.data?.find((p) => p.id === id);
-
+export const Projects = () => {
+  const { projects } = useWorkspace();
   return (
-    <Page title={project?.name || 'Project'}>
-      <Loaded of={[projects, tasks, stats]} what="the project">
-        {() => {
-          const { total, done } = progress(tasks.data);
-          return (
-            <>
-              <p className="crumb"><Link to="/projects">Projects</Link></p>
-              <h1>{project.name}</h1>
-              <p className="facts-line">
-                For {project.client_name}. {done} of {count(total, 'task')} done
-                {!isClient && `, ${hours(Math.round(stats.data.total_hours_logged * 60))} logged`}.
-              </p>
-              <TaskList tasks={tasks.data} inProject />
-            </>
-          );
-        }}
-      </Loaded>
-    </Page>
+    <Screen title="Projects" sub={count(projects.length, 'project')}>
+      <div className="content">
+        {projects.length > 0 ? projects.map((p) => <ProjectRow key={p.id} project={p} />) : <p className="empty">You are not on any projects in this agency.</p>}
+      </div>
+    </Screen>
   );
 };

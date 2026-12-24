@@ -6,14 +6,14 @@ A multi-tenant client and project management platform built for agency-client wo
 
 Demo: https://agencydesk-c1c6.onrender.com
 
-Pick a role under "Open the demo as" on the sign-in page. No sign-up is needed. The free server sleeps when nobody is using it, so the first visit can take a minute or two.
+Pick a person under "Open the demo as" on the sign-in page. No sign-up is needed. The free server sleeps when nobody is using it, so the first visit can take a minute or two.
 
 - **Agency admin**: sees every project and internal task of Northlight Studio.
 - **Team member**: sees only the projects they are assigned to.
-- **Client**: works with both agencies and never sees internal tasks. Switch agency at the top of the page.
-- **Other agency admin**: sees only Harbour Digital's data.
+- **Client**: works with both agencies, approves files or sends them back, and never sees internal tasks. Switch agency at the top left.
+- **Admin of another agency**: sees only Harbour Digital's data.
 
-The demo runs on PostgreSQL with sample data. All changes are thrown away when the server restarts, and every 6 hours while it runs. File uploads are turned off.
+Every visitor gets a private copy of the sample data: two agencies of their own, kept apart by the same tenant rules as any other agency. Click your name at the bottom left to look at the same copy as someone else, for example to approve a file as the client and then see it as the admin. A copy is deleted after 6 hours or when the server restarts. File uploads are turned off.
 
 Run the same demo on your own machine with Docker, then open [http://localhost:7860](http://localhost:7860):
 
@@ -24,7 +24,7 @@ docker run --rm -p 7860:7860 agencydesk-demo
 
 The image listens on `PORT` (7860 by default) and needs no other service. `render.yaml` sets it up on Render. For a Hugging Face Docker Space, copy `deploy/huggingface-README.md` over `README.md` in the Space's own repository, because Hugging Face reads its settings from the top of that file.
 
-`DEMO_MODE=1` (set in the Dockerfile) turns on the demo buttons and **replaces everything in the database with sample data**. Do not set it for a database you want to keep.
+`DEMO_MODE=1` (set in the Dockerfile) turns on the demo buttons and **empties the database when the app starts**. Do not set it for a database you want to keep.
 
 ## Setup Instructions (Run in < 10 mins)
 
@@ -74,7 +74,7 @@ npm run dev
 The React app will be available at [http://localhost:5173](http://localhost:5173)
 
 ### 3. Running the Tests
-The tests check tenant isolation, role permissions and client visibility across every router:
+The tests check tenant isolation, role permissions and client visibility across every router, the client review steps, and that demo visitors never see each other's data:
 ```bash
 cd backend
 source venv/bin/activate

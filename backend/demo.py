@@ -20,7 +20,7 @@ DEMO_ACCOUNTS = [
     {"account": "member", "label": "Team member", "name": "Arjun Mehta",
      "description": "Sees only the projects he works on."},
     {"account": "client", "label": "Client", "name": "Elena Rossi",
-     "description": "Approves work from two agencies. Never sees internal tasks."},
+     "description": "Approves work, and never sees internal tasks."},
     {"account": "other_admin", "label": "Admin of another agency", "name": "Tomas Lindqvist",
      "description": "Sees Harbour Digital, and nothing of Northlight Studio."},
 ]

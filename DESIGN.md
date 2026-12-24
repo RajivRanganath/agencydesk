@@ -12,6 +12,18 @@ Clients are granted the `client_user` role in their `AgencyMembership`. Client v
 - If a client attempts to fetch an internal task directly via its ID, they receive a `404 Not Found` rather than a `403 Forbidden` to prevent enumeration attacks and hide the existence of internal artifacts.
 - Clients are explicitly forbidden from mutating tasks or logging time.
 
+## Client Review
+A task has four statuses: to do, in progress, client review and done. A decision on a file moves its task, in `routers/files.py`:
+- When the last file the client can see is approved, a task in client review becomes done.
+- When the client asks for changes, it goes back to in progress.
+- Internal files never move a task, and an internal task cannot go to client review, because the client would never see it.
+
+## Files
+Files are only served through `GET /api/files/{id}/download`, with the same checks as the task they belong to. Only plain image types keep their content type. Everything else is sent as an unknown download, so an uploaded page or script never runs in the browser.
+
+## Demo Copies
+In demo mode every visitor gets two agencies and their users of their own (`demo.py`). There is no separate access rule for the demo: tenant isolation is what keeps visitors apart. A random id in the visitor's browser opens the same copy again under another role.
+
 ## Identity Model: One Person, Two Agencies
 To support the scenario where a single person is a client for two different agencies (or an admin in one and a client in another), the identity model explicitly decouples global authentication from tenant authorization:
 - **`users` Table**: Acts as a global identity provider containing only `id`, `email`, and `password_hash`. A user has exactly one account and logs in once.

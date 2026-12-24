@@ -19,7 +19,7 @@ export const clearSession = () => {
   ['access_token', 'agency_id', 'memberships'].forEach((key) => localStorage.removeItem(key));
 };
 
-// The session ends when it expires or when the demo data is reset: go back to the sign-in page
+// The session ends when it expires or when a demo copy is removed: go back to the sign-in page
 api.interceptors.response.use(undefined, (error) => {
   if (error.response?.status === 401 && error.config.url !== '/auth/login') {
     clearSession();
@@ -27,5 +27,11 @@ api.interceptors.response.use(undefined, (error) => {
   }
   return Promise.reject(error);
 });
+
+/** What to tell the user when a request failed. */
+export const reason = (error) => {
+  const detail = error.response?.data?.detail;
+  return typeof detail === 'string' ? detail : 'Not saved. Check your connection and try again';
+};
 
 export default api;
