@@ -1,7 +1,8 @@
 import axios from 'axios';
 
 const api = axios.create({
-  baseURL: 'http://localhost:8000/api',
+  // Same address as the page. In development Vite passes /api on to the backend.
+  baseURL: import.meta.env.VITE_API_URL || '/api',
 });
 
 api.interceptors.request.use((config) => {
@@ -16,6 +17,15 @@ api.interceptors.request.use((config) => {
   }
   
   return config;
+});
+
+// The session ends when it expires or when the demo data is reset: go back to the sign-in page
+api.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && error.config.url !== '/auth/login') {
+    ['access_token', 'agency_id', 'memberships'].forEach((key) => localStorage.removeItem(key));
+    if (window.location.pathname !== '/login') window.location.assign('/login');
+  }
+  return Promise.reject(error);
 });
 
 export default api;

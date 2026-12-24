@@ -10,14 +10,30 @@ const Login = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [demoAccounts, setDemoAccounts] = useState([]);
+  const [signingIn, setSigningIn] = useState(false);
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  useEffect(() => {
+    // Empty unless the server runs in demo mode
+    api.get('/demo').then((res) => setDemoAccounts(res.data.accounts)).catch(() => {});
+  }, []);
+
+  const signIn = async (accountEmail, accountPassword) => {
+    setError('');
+    setSigningIn(true);
     try {
-      await login(email, password);
+      await login(accountEmail, accountPassword);
     } catch (err) {
-      setError('Invalid credentials. Please try again.');
+      setError(err.response?.status === 401
+        ? 'Invalid credentials. Please try again.'
+        : 'Could not reach the server. Please try again in a moment.');
+      setSigningIn(false);
     }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    signIn(email, password);
   };
 
   return (
@@ -26,6 +42,18 @@ const Login = () => {
         <h1>Welcome back</h1>
         <p>Log in to AgencyDesk to manage your projects.</p>
         {error && <div className="badge badge-internal" style={{ marginBottom: '1rem', display: 'block', padding: '0.5rem' }}>{error}</div>}
+        {demoAccounts.length > 0 && (
+          <div className="demo-box">
+            <h2>Try the demo</h2>
+            {demoAccounts.map((a) => (
+              <button key={a.email} type="button" className="btn btn-secondary demo-account" disabled={signingIn} onClick={() => signIn(a.email, a.password)}>
+                {a.label}
+                <span>{a.description}</span>
+              </button>
+            ))}
+            <p>Sample data only. Changes are shared with other visitors and reset regularly.</p>
+          </div>
+        )}
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label">Email Address</label>
@@ -35,7 +63,7 @@ const Login = () => {
             <label className="form-label">Password</label>
             <input type="password" className="form-input" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" />
           </div>
-          <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Sign In</button>
+          <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={signingIn}>Sign In</button>
         </form>
       </div>
     </div>
@@ -67,7 +95,7 @@ const AppLayout = ({ children }) => {
             <select className="form-input" value={currentAgency.agency_id} onChange={(e) => switchAgency(e.target.value)}>
               {memberships.map(m => (
                 <option key={m.agency_id} value={m.agency_id}>
-                  Agency {m.agency_id.substring(0, 6)} ({m.role.replace(/_/g, ' ')})
+                  {m.agency_name} ({m.role.replace(/_/g, ' ')})
                 </option>
               ))}
             </select>
@@ -228,13 +256,13 @@ const ProjectsPage = () => {
         <h1 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}><Folder size={28} /> Projects</h1>
       </header>
       {projects.length === 0 && <p style={{ color: 'var(--text-secondary)' }}>No projects found for this agency context.</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '1.5rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(340px, 100%), 1fr))', gap: '1.5rem' }}>
         {projects.map(p => {
           const d = dashboards[p.id];
           return (
             <div className="card animate-in" key={p.id} style={{ padding: '1.5rem' }}>
               <h3 style={{ marginBottom: '0.5rem' }}>{p.name}</h3>
-              <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>Client ID: {p.client_id.substring(0, 8)}...</p>
+              <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', marginBottom: '1rem' }}>Client: {p.client_name}</p>
               {d && (
                 <div style={{ display: 'grid', gridTemplateColumns: isClient ? '1fr 1fr 1fr' : '1fr 1fr 1fr 1fr', gap: '0.75rem' }}>
                   <div style={{ textAlign: 'center' }}>
@@ -312,7 +340,7 @@ const TasksPage = () => {
           {isClient ? 'Showing only client-visible tasks' : `Showing all tasks (${tasks.filter(t => t.is_internal).length} internal)`}
         </p>
       </header>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '1.5rem' }}>
+      <div className="task-board">
         {Object.entries(grouped).map(([status, items]) => (
           <div key={status}>
             <h3 style={{ textTransform: 'capitalize', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
@@ -363,6 +391,7 @@ const AppContent = () => {
       <Route path="/projects" element={<AppLayout><ProjectsPage /></AppLayout>} />
       <Route path="/tasks" element={<AppLayout><TasksPage /></AppLayout>} />
       <Route path="/team" element={<AppLayout><TeamPage /></AppLayout>} />
+      <Route path="*" element={<Navigate to="/" />} />
     </Routes>
   );
 };

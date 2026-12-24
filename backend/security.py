@@ -8,9 +8,11 @@ from database import get_db
 import models
 import schemas
 import os
+import secrets
 import bcrypt
 
-SECRET_KEY = os.getenv("SECRET_KEY", "supersecretkey_for_takehome")
+# Without a SECRET_KEY a new random key is made on every start, so restarting signs everyone out.
+SECRET_KEY = os.getenv("SECRET_KEY") or secrets.token_urlsafe(48)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 # 1 day
 
@@ -22,8 +24,8 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     except ValueError:
         return False
 
-def get_password_hash(password: str) -> str:
-    salt = bcrypt.gensalt()
+def get_password_hash(password: str, rounds: int = 12) -> str:
+    salt = bcrypt.gensalt(rounds)
     return bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
